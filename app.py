@@ -9,7 +9,7 @@ from google import genai
 from google.genai import types
 import edge_tts
 
-app = Flask(name)
+app = Flask(__name__)
 
 # Русский голос: "ru-RU-DmitryNeural" (мужской) или "ru-RU-SvetlanaNeural" (женский)
 VOICE = "ru-RU-DmitryNeural"
@@ -81,6 +81,6 @@ def ask():
     return Response(pcm_data, mimetype="application/octet-stream")
 
 
-if name == "main":
+if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
     app.run(host="0.0.0.0", port=port)
