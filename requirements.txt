@@ -2,3 +2,4 @@ flask
 google-genai
 edge-tts
 gunicorn
+gTTS
