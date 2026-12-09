@@ -7,6 +7,7 @@ import subprocess
 from flask import Flask, request, Response
 from google import genai
 from google.genai import types
+from gtts import gTTS
 import edge_tts
 
 app = Flask(__name__)
@@ -16,9 +17,13 @@ VOICE = "ru-RU-SvetlanaNeural"
 MODEL = "gemini-3.5-flash-lite"
 
 
-async def text_to_mp3(text: str, output_path: str):
-    communicate = edge_tts.Communicate(text, voice=VOICE)
-    await communicate.save(output_path)
+async def text_to_mp3(text, output_path):
+    try:
+        communicate = edge_tts.Communicate(text, "ru-RU-SvetlanaNeural")
+        await communicate.save(output_path)
+    except Exception:
+        tts = gTTS(text=text, lang="ru")
+        tts.save(output_path)
 
 
 @app.route("/", methods=["GET"])
