@@ -12,7 +12,7 @@ import edge_tts
 app = Flask(__name__)
 
 # Русский голос: "ru-RU-DmitryNeural" (мужской) или "ru-RU-SvetlanaNeural" (женский)
-VOICE = "ru-RU-DmitryNeural"
+VOICE = "ru-RU-SvetlanaNeural"
 MODEL = "gemini-3.5-flash-lite"
 
 
