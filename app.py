@@ -14,7 +14,7 @@ app = Flask(__name__)
 
 # Русский голос: "ru-RU-SvetlanaNeural" (женский) или "ru-RU-DmitryNeural" (мужской)
 VOICE = "ru-RU-SvetlanaNeural"
-MODEL = "gemini-2.5-flash"
+MODEL = "gemini-3.5-flash-lite"
 
 # Память последних сообщений
 chat_history = []
