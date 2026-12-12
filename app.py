@@ -12,14 +12,17 @@ import edge_tts
 
 app = Flask(__name__)
 
-# Русский голос: "ru-RU-DmitryNeural" (мужской) или "ru-RU-SvetlanaNeural" (женский)
+# Русский голос: "ru-RU-SvetlanaNeural" (женский) или "ru-RU-DmitryNeural" (мужской)
 VOICE = "ru-RU-SvetlanaNeural"
-MODEL = "gemini-3.5-flash-lite"
+MODEL = "gemini-2.5-flash"
+
+# Память последних сообщений
+chat_history = []
 
 
 async def text_to_mp3(text, output_path):
     try:
-        communicate = edge_tts.Communicate(text, "ru-RU-SvetlanaNeural")
+        communicate = edge_tts.Communicate(text, VOICE)
         await communicate.save(output_path)
     except Exception:
         tts = gTTS(text=text, lang="ru")
@@ -28,20 +31,20 @@ async def text_to_mp3(text, output_path):
 
 @app.route("/", methods=["GET"])
 def index():
-    return "AI Speaker is running!", 200
+    return "AI Speaker запущен!", 200
 
 
 @app.route("/ask", methods=["POST"])
 def ask():
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
-        return "GEMINI_API_KEY not set", 500
+        return "GEMINI_API_KEY не установлен", 500
 
     raw_audio = request.get_data()
     if not raw_audio:
-        return "No audio received", 400
+        return "Аудио не получено", 400
 
-    # Упаковываем сырой 8-битный 8 кГц сигнал с ESP32 в WAV
+    # Упаковываем сырой 8-битный сигнал 8000 Гц в WAV
     wav_io = io.BytesIO()
     with wave.open(wav_io, "wb") as wf:
         wf.setnchannels(1)
@@ -50,22 +53,42 @@ def ask():
         wf.writeframes(raw_audio)
     wav_bytes = wav_io.getvalue()
 
+    # Формируем контекст из памяти
+    history_block = ""
+    if chat_history:
+        history_block = (
+            "Контекст предыдущего разговора (используй, если новый вопрос связан с прошлым):\n"
+            + "\n".join(chat_history[-3:])
+            + "\n\n"
+        )
+
+    system_prompt = (
+        "Ты умный голосовой помощник. Пользователь задаёт тебе вопрос голосом в аудиофайле. "
+        "Твоя задача — сразу дать понятный, полезный и развёрнутый ответ на русском языке (3-4 предложения). "
+        "Пиши обычным разговорным текстом без звёздочек, списков, смайликов и лишних символов. "
+        "СТРОГО ЗАПРЕЩЕНО повторять, цитировать или расшифровывать вопрос пользователя — сразу отвечай по сути."
+    )
+
     # Отправляем аудио в Gemini
     client = genai.Client(api_key=api_key)
     response = client.models.generate_content(
         model=MODEL,
+        config=types.GenerateContentConfig(
+            system_instruction=system_prompt,
+        ),
         contents=[
+            f"{history_block}Послушай вопрос в аудио и ответь на него:",
             types.Part.from_bytes(data=wav_bytes, mime_type="audio/wav"),
-            (
-                "Ты голосовой помощник. Послушай вопрос пользователя в аудио и сразу дай "
-                "короткий и понятный ответ на русском языке (1-2 предложения, обычный текст "
-                "без звёздочек и списков). НЕ повторяй и НЕ переписывай сам вопрос — сразу отвечай по сути."
-            ),
         ],
     )
-    answer_text = (response.text or "Я не расслышал, повтори пожалуйста.").strip()
+    answer_text = (response.text or "Я не расслышала вопрос, повтори пожалуйста.").strip()
 
-    # Озвучиваем текст в MP3 и переводим через ffmpeg в PCM 16 кГц / 16 бит / моно
+    # Сохраняем ответ в память
+    chat_history.append(f"Предыдущий ответ ассистента: {answer_text}")
+    if len(chat_history) > 3:
+        chat_history.pop(0)
+
+    # Озвучиваем текст в MP3 и переводим через ffmpeg в PCM 16кГц с усилением громкости
     with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
         mp3_path = tmp.name
 
@@ -74,6 +97,7 @@ def ask():
         pcm_data = subprocess.check_output(
             [
                 "ffmpeg", "-y", "-i", mp3_path,
+                "-af", "volume=2.2",
                 "-f", "s16le", "-acodec", "pcm_s16le",
                 "-ar", "16000", "-ac", "1", "pipe:1",
             ],
@@ -89,3 +113,4 @@ def ask():
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
     app.run(host="0.0.0.0", port=port)
+    
